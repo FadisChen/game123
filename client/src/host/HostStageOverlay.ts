@@ -23,7 +23,7 @@ type TickerVariant = "caught" | "out" | "finish";
  * - 中央上方的大字狀態：音樂播放時「前進！」、鬼回頭時「不准動！」、暫停時顯示原因。
  * - 左下角跑馬燈：誰被抓、誰出局、誰抵達終點。
  * - 左上角即時前三名。
- * - 開局前的大 QR Code 與已加入名單、輪次/速度徽章、觀眾表情。
+ * - 開局前的大 QR Code 與已加入名單、輪次徽章、觀眾表情。
  */
 export class HostStageOverlay {
   private readonly head = document.createElement("div");
@@ -119,7 +119,7 @@ export class HostStageOverlay {
     }
   }
 
-  /** 第幾輪＋音樂速度；只在進行中/暫停時顯示。 */
+  /** 第幾輪；只在進行中/暫停時顯示。 */
   setRound(phase: RoomPhase, cycle: number, playbackRate: number): void {
     const visible = phase === "PLAYING" || phase === "PAUSED";
     const key = visible ? `${cycle}:${playbackRate}` : "hidden";
@@ -127,7 +127,7 @@ export class HostStageOverlay {
     this.roundKey = key;
     this.roundBadge.hidden = !visible;
     if (!visible) return;
-    this.roundBadge.textContent = `第 ${cycle + 1} 輪 · ${playbackRate.toFixed(1)}x`;
+    this.roundBadge.textContent = `第 ${cycle + 1} 輪`;
     this.roundBadge.dataset.fast = String(playbackRate >= 1.5);
     this.roundBadge.classList.remove("is-bumped");
     void this.roundBadge.offsetWidth;
