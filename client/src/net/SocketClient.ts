@@ -209,6 +209,14 @@ export class SocketClient {
     });
   }
 
+  /**
+   * 換一條全新連線。ack 逾時後重試前要先做這件事：伺服器可能只是處理得慢，
+   * 舊連線其實已經綁定房間，在同一條連線上重送會被拒絕。
+   */
+  reconnect(): void {
+    if (this.socket.connected) this.socket.disconnect().connect();
+  }
+
   private emitAck<TPayload, TAck>(
     event: string,
     payload: TPayload,
@@ -251,6 +259,9 @@ export class SocketClient {
     payload: HostUpdateSettingsPayload,
   ): Promise<HostRoomActionAck> {
     return this.emitAck(SOCKET_EVENTS.hostUpdateSettings, payload);
+  }
+  closeRoom(): Promise<HostRoomActionAck> {
+    return this.emitAck(SOCKET_EVENTS.hostCloseRoom, {});
   }
   joinRoom(payload: PlayerJoinRoomPayload): Promise<PlayerJoinRoomAck> {
     return this.emitAck(SOCKET_EVENTS.playerJoinRoom, payload);

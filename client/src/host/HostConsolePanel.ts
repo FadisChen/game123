@@ -27,6 +27,7 @@ export interface HostConsolePanelCallbacks {
   onResume: () => void;
   onEnd: () => void;
   onRestart: () => void;
+  onNewRoom: () => void;
   onMusicRetry: () => void;
   onCameraModeChange: (mode: HostCameraMode) => void;
   onCameraDirection: (direction: string, pressed: boolean) => void;
@@ -73,6 +74,8 @@ export class HostConsolePanel {
     HTMLButtonElement
   >();
   private readonly actionButtons = new Map<string, HTMLButtonElement>();
+  /** 關房失敗時把「建立新房間」按鈕還原成可按的初始狀態。 */
+  resetNewRoomButton: () => void = () => {};
   private readonly scoreButtons = new Map<number, HTMLButtonElement>();
   private readonly playerModeButtons = new Map<PlayerMode, HTMLButtonElement>();
   private readonly graceButtons = new Map<number, HTMLButtonElement>();
@@ -143,6 +146,14 @@ export class HostConsolePanel {
       this.actionButtons.set(key, button);
     }
     status.appendChild(actions);
+    // 放在常駐的狀態卡：重開主控台回到上一局時，不用展開任何區塊就能換房。
+    const roomActions = document.createElement("div");
+    roomActions.className = "host-actions";
+    status.appendChild(roomActions);
+    this.resetNewRoomButton = this.buildNewRoomButton(
+      roomActions,
+      callbacks.onNewRoom,
+    );
 
     // 只在 WAITING 階段開放（見 setPhase）：開打後才換數值會讓已經扣過血的玩家跟判定基準不一致。
     const settings = this.section("遊戲設定");
@@ -369,6 +380,32 @@ export class HostConsolePanel {
     }
     row.append(heading, buttons);
     return row;
+  }
+
+  /** 按兩下才生效，避免活動中手滑把整房玩家踢掉（不用 confirm()，它會卡住整個畫面）。 */
+  private buildNewRoomButton(
+    row: HTMLElement,
+    onConfirm: () => void,
+  ): () => void {
+    const label = "建立新房間";
+    let timer: number | undefined;
+    const reset = () => {
+      window.clearTimeout(timer);
+      timer = undefined;
+      button.disabled = false;
+      button.textContent = label;
+    };
+    const button = this.buildButton(row, label, () => {
+      if (timer === undefined) {
+        button.textContent = "再按一次：關閉目前房間";
+        timer = window.setTimeout(reset, 4000);
+        return;
+      }
+      window.clearTimeout(timer);
+      button.disabled = true;
+      onConfirm();
+    });
+    return reset;
   }
 
   private buildButton(

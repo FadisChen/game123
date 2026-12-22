@@ -250,6 +250,7 @@ export const SOCKET_EVENTS = {
   hostEndGame: "host:endGame",
   hostRestartGame: "host:restartGame",
   hostUpdateSettings: "host:updateSettings",
+  hostCloseRoom: "host:closeRoom",
   playerJoinRoom: "player:joinRoom",
   playerResumeRoom: "player:resumeRoom",
   playerStep: "player:step",

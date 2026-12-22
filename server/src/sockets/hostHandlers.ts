@@ -194,6 +194,25 @@ export function registerHostHandlers(
     withHostRoom(io, socket, roomManager, reply, (room) => room.restart());
   });
 
+  // 主辦方改開新房前先關掉舊房，讓還在舊房的玩家知道要重新掃描。
+  socket.on(SOCKET_EVENTS.hostCloseRoom, (payload: unknown, ack: unknown) => {
+    const reply = safeAck<HostRoomActionAck>(ack);
+    if (!isEmptyPayload(payload)) {
+      reply({ ok: false, error: "INVALID_PAYLOAD" });
+      return;
+    }
+    const room = getAuthenticatedHostRoom(socket, roomManager);
+    if (!room) {
+      reply({ ok: false, error: "NOT_AUTHENTICATED" });
+      return;
+    }
+    io.to(room.code).emit(SOCKET_EVENTS.roomClosed, { reason: "host-ended" });
+    io.in(room.code).socketsLeave(room.code);
+    roomManager.removeRoom(room.code);
+    socket.data = {};
+    reply({ ok: true });
+  });
+
   socket.on(SOCKET_EVENTS.hostUpdateSettings, (payload: unknown, ack: unknown) => {
     const reply = safeAck<HostRoomActionAck>(ack);
     if (!isHostUpdateSettingsPayload(payload)) {

@@ -10,6 +10,7 @@ import {
 import { NetworkedGameController } from "./game/NetworkedGameController";
 import type { JoinErrorCode } from "shared";
 import { installLandscapeGuard } from "./ui/LandscapeGuard";
+import { keepScreenAwake } from "./ui/wakeLock";
 
 function joinErrorMessage(error: JoinErrorCode): string {
   switch (error) {
@@ -48,6 +49,7 @@ if (!new URLSearchParams(location.search).has("offline")) {
   app.classList.add("portrait-setup");
 }
 installLandscapeGuard(app);
+keepScreenAwake();
 
 if (new URLSearchParams(location.search).has("offline")) {
   // 開發用旗標：跳過連線，直接跑 Phase 1 的本機版（純調美術/音效時不需要開伺服器）。

@@ -59,6 +59,8 @@ export class NetworkedGameController {
   private finalSprintTriggered = false;
   private connectionState: ConnectionState = "connected";
   private resumeInFlight = false;
+  /** 房間已經不存在，畫面停在提示上，之後的連線事件都不能蓋掉它。 */
+  private sessionLost = false;
   /** 個人結果可能早於整個房間的回合結束（其他玩家還在玩），跟房間階段分開追蹤。 */
   private myOutcome: "active" | "eliminated" | "finished" = "active";
 
@@ -173,6 +175,7 @@ export class NetworkedGameController {
     });
 
     this.socketClient.onGameOver((payload) => this.handleGameOver(payload));
+    this.socketClient.onClosed(() => this.showSessionLost("房間已關閉"));
   }
 
   private setConnectionState(state: ConnectionState): void {
@@ -186,12 +189,7 @@ export class NetworkedGameController {
     try {
       const ack = await this.socketClient.resumePlayerRoom();
       if (!ack.ok) {
-        clearPlayerSession();
-        this.controls.setVisible(false);
-        this.teaching.setVisible(false);
-        this.waiting.setMessage("遊戲服務已重新啟動");
-        this.waiting.showError("請重新掃描 QR Code 加入遊戲");
-        this.waiting.setVisible(true);
+        this.showSessionLost("遊戲服務已重新啟動");
         return;
       }
       this.setConnectionState("connected");
@@ -203,6 +201,23 @@ export class NetworkedGameController {
     } finally {
       this.resumeInFlight = false;
     }
+  }
+
+  private showSessionLost(message: string): void {
+    this.sessionLost = true;
+    clearPlayerSession();
+    this.socketClient.disconnect();
+    this.startCountdown.hide();
+    this.motionPrompt.hidden = true;
+    this.motionInput.setGameplayActive(false);
+    this.controls.setVisible(false);
+    this.teaching.setVisible(false);
+    this.gameOver.hide();
+    this.reactionBar.setVisible(false);
+    this.waiting.setLobbyInfo(null);
+    this.waiting.setMessage(message);
+    this.waiting.showError("請重新掃描 QR Code 加入遊戲");
+    this.waiting.setVisible(true);
   }
 
   private applySnapshot(snapshot: RoomStateSnapshot): void {
@@ -283,6 +298,7 @@ export class NetworkedGameController {
 
   /** 重連後光靠事件流可能錯過中間狀態，所以每次拿到完整快照都重新對齊一次畫面。 */
   private syncScreensToPhase(): void {
+    if (this.sessionLost) return;
     this.updateReactionBar();
     this.updateLobbyInfo();
     if (this.connectionState !== "connected") {

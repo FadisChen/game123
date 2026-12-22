@@ -59,6 +59,7 @@ game123/
 | `host:resumeRoom`                                                         | 主辦方以房號與 session token 恢復房間                                                                                      |
 | `host:startGame` / `pauseGame` / `resumeGame` / `endGame` / `restartGame` | 主辦方控制房間狀態；身分取自 socket session                                                                                |
 | `host:updateSettings`                                                     | 主辦方調整房間設定（分數上限、玩家模式、終點距離），僅 `WAITING` 階段允許，伺服器一律用 `normalizeRoomSettings()` 重新驗證 |
+| `host:closeRoom`                                                          | 主辦方按「建立新房間」時關閉目前房間，房內玩家會收到 `room:closed` 並提示重新掃描                                          |
 | `player:joinRoom`                                                         | 玩家加入；伺服器產生 `playerId` 與 `playerSessionToken`                                                                    |
 | `player:resumeRoom`                                                       | 玩家以房號、玩家 ID 與 session token 恢復房間                                                                              |
 | `player:step`                                                             | 玩家只送出 `{ foot, clientSeq }`；伺服器負責驗證、去重與限流，並直接在 ack 回傳這一步的結果                                |

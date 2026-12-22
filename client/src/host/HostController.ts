@@ -25,6 +25,8 @@ const LABEL_FOCUS_LEADERS = 5;
 /** 被抓／出局／抵達的玩家名牌在大螢幕上多亮幾秒。 */
 const LABEL_HIGHLIGHT_MS = 4000;
 
+const RETRY_DELAY_MS = 2000;
+
 /** 主辦方主控台的頂層控制器：建立房間、串接 HostScene（鳥瞰 3D）與 HostConsolePanel（側邊欄）。 */
 export class HostController {
   private readonly container: HTMLElement;
@@ -57,6 +59,7 @@ export class HostController {
   private currentGhost: GhostVisualState | null = null;
   private connectionState: ConnectionState = "connecting";
   private sessionNotice = "";
+  private resumeInFlight = false;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -71,24 +74,24 @@ export class HostController {
   }
 
   private async createRoom(): Promise<void> {
+    this.showStatus("正在連線伺服器…");
     const storedSession = getStoredHostSession();
     if (storedSession) {
       this.socketClient.setHostSession(storedSession);
-      try {
-        const resumed = await this.socketClient.resumeHostRoom();
-        if (resumed.ok) {
-          this.roomCode = resumed.roomCode;
-          this.setupRoom(resumed.snapshot);
-          return;
-        }
-        clearHostSession();
-        this.sessionNotice = "房間已失效，請重新建立房間";
-      } catch {
-        this.sessionNotice = "無法恢復房間，正在建立新房間…";
+      // 只有伺服器明確說房間失效才開新房；逾時就一直重試，免得把玩家留在舊房間。
+      const resumed = await this.withRetry(() =>
+        this.socketClient.resumeHostRoom(),
+      );
+      if (resumed.ok) {
+        this.roomCode = resumed.roomCode;
+        this.setupRoom(resumed.snapshot);
+        return;
       }
+      clearHostSession();
+      this.sessionNotice = "原房間已失效，已建立新房間，請玩家重新掃描";
     }
 
-    const ack = await this.socketClient.createRoom({});
+    const ack = await this.withRetry(() => this.socketClient.createRoom({}));
     if (!ack.ok) {
       this.container.innerHTML = `<div style="color:#fff;padding:24px;font-size:18px;">建立房間失敗，請重新整理頁面再試一次。</div>`;
       return;
@@ -101,17 +104,47 @@ export class HostController {
     this.setupRoom(ack.snapshot);
   }
 
+  private async withRetry<T>(request: () => Promise<T>): Promise<T> {
+    for (;;) {
+      try {
+        return await request();
+      } catch {
+        this.showStatus("伺服器沒有回應，重試中…");
+        this.socketClient.reconnect();
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, RETRY_DELAY_MS),
+        );
+      }
+    }
+  }
+
+  private showStatus(message: string): void {
+    if (this.panel) {
+      this.panel.showConnectionError(message);
+      return;
+    }
+    this.container.innerHTML = `<div style="color:#fff;padding:24px;font-size:18px;"></div>`;
+    this.container.firstElementChild!.textContent = message;
+  }
+
+  private closeRoomAndReload(): void {
+    void this.socketClient
+      .closeRoom()
+      .then((ack) => {
+        // 關房失敗時舊房可能還在，保留 session 讓重新整理後由 createRoom() 判斷要恢復還是開新房。
+        if (ack.ok) clearHostSession();
+        location.reload();
+      })
+      .catch(() => {
+        this.panel?.resetNewRoomButton();
+        this.panel?.showConnectionError("連線逾時，請稍候再試");
+      });
+  }
+
   private setupRoom(snapshot: RoomStateSnapshot): void {
     const viewport = document.createElement("div");
     viewport.className = "host-viewport";
     this.container.replaceChildren();
-    if (this.sessionNotice) {
-      const notice = document.createElement("p");
-      notice.textContent = this.sessionNotice;
-      notice.style.cssText = "color:#f4a261;padding:12px 24px;margin:0;";
-      this.container.appendChild(notice);
-      this.sessionNotice = "";
-    }
     this.container.appendChild(viewport);
     this.scene = new HostScene(viewport);
     const joinUrl = `${location.origin}/join/${this.roomCode}`;
@@ -162,6 +195,7 @@ export class HostController {
       onCameraModeChange: (mode) => this.scene?.setCameraMode(mode),
       onCameraDirection: (direction, pressed) =>
         this.scene?.setDirectionPressed(direction, pressed),
+      onNewRoom: () => this.closeRoomAndReload(),
       onSettingsChange: (settings) =>
         this.runAction(this.socketClient.updateSettings({ settings })),
     });
@@ -170,6 +204,11 @@ export class HostController {
 
     this.applySnapshot(snapshot);
     this.panel.setConnectionState(this.connectionState);
+    // 要排在 setConnectionState() 之後，否則「已連線」會馬上把提示蓋掉。
+    if (this.sessionNotice) {
+      this.panel.showConnectionError(this.sessionNotice);
+      this.sessionNotice = "";
+    }
   }
 
   private actionPayload(): Record<string, never> {
@@ -193,19 +232,19 @@ export class HostController {
   }
 
   private async resumeSession(): Promise<void> {
-    try {
-      const ack = await this.socketClient.resumeHostRoom();
-      if (!ack.ok) {
-        clearHostSession();
-        this.panel?.showConnectionError("房間已失效，請重新建立房間");
-        return;
-      }
-      this.setConnectionState("connected");
-      void this.clock.calibrate(() => this.socketClient.serverNow());
-      this.applySnapshot(ack.snapshot);
-    } catch {
-      this.panel?.showConnectionError("連線逾時，正在等待重新連線…");
+    // 房間還沒建好時由 createRoom() 自己處理；重試中的換線也會觸發這裡。
+    if (!this.roomCode || this.resumeInFlight) return;
+    this.resumeInFlight = true;
+    const ack = await this.withRetry(() => this.socketClient.resumeHostRoom());
+    this.resumeInFlight = false;
+    if (!ack.ok) {
+      // 舊 QR 已經不能用了：重新整理後 createRoom() 會開新房並提示。
+      location.reload();
+      return;
     }
+    this.setConnectionState("connected");
+    void this.clock.calibrate(() => this.socketClient.serverNow());
+    this.applySnapshot(ack.snapshot);
   }
 
   private wireSocketEvents(): void {
