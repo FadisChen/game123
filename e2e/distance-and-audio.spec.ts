@@ -136,6 +136,8 @@ test("host distance synchronizes through joins, reconnects, finishing and restar
 test("each caught event plays one shot on the host and only the affected player", async ({
   browser,
 }) => {
+  // 要等過一次扣分鎖定，再等到下一輪回頭。
+  test.setTimeout(120_000);
   const contexts = await Promise.all(
     Array.from({ length: 4 }, () =>
       browser.newContext({ viewport: { width: 960, height: 540 } }),
@@ -155,19 +157,30 @@ test("each caught event plays one shot on the host and only the affected player"
     await expect(
       host.getByRole("button", { name: "2", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
+    // 關掉判定寬容期，鬼一回頭踩腳就會扣分，不必猜測等待時間。
+    const graceOff = host.getByRole("button", { name: "關", exact: true });
+    await graceOff.click();
+    await expect(graceOff).toHaveAttribute("aria-pressed", "true");
     await join(p0, room, "玩家甲");
     await join(p1, room, "玩家乙");
     await join(spectator, room, "未移動");
     await host.getByRole("button", { name: "開始遊戲" }).click();
-    await expect(
-      host.locator('.game-status[data-status="looking"]'),
-    ).toBeVisible({ timeout: 20_000 });
+    const looking = host.locator('.game-status[data-status="looking"]');
+    await expect(looking).toBeVisible({ timeout: 20_000 });
     await Promise.all([
       p0.keyboard.press("ArrowLeft"),
       p1.keyboard.press("ArrowLeft"),
     ]);
     await p0.waitForTimeout(150);
     await expect(p0.locator(".damage-flash")).toBeVisible({ timeout: 2000 });
+    // 扣分後有 HIT_LOCKOUT_MS 的鎖定：這段時間再踩不會重複扣分或播放。
+    await expect(p0.locator(".hit-lock-banner")).toBeVisible();
+    await p0.keyboard.press("ArrowRight");
+    await expect(p0.locator(".hit-lock-banner")).toBeHidden();
+    expect(await shotCount(p0)).toBe(1);
+    // 鎖定結束時鬼可能剛好轉走，等下一輪回頭再踩才穩定。
+    await expect(looking).toBeHidden();
+    await expect(looking).toBeVisible({ timeout: 20_000 });
     await p0.keyboard.press("ArrowRight"); // 最後一分扣光也只播放一次。
     await expect(
       p0.locator('.outcome-overlay[data-outcome="eliminated"]'),
