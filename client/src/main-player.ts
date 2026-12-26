@@ -11,6 +11,8 @@ import { NetworkedGameController } from "./game/NetworkedGameController";
 import type { JoinErrorCode } from "shared";
 import { installLandscapeGuard } from "./ui/LandscapeGuard";
 import { keepScreenAwake } from "./ui/wakeLock";
+import { loadPlayerView } from "./view/loadView";
+import { getViewMode } from "./view/viewMode";
 
 function joinErrorMessage(error: JoinErrorCode): string {
   switch (error) {
@@ -62,9 +64,13 @@ if (new URLSearchParams(location.search).has("offline")) {
   const joinScreen = new JoinScreen(app, initialRoomCode, (roomCode, name) => {
     joinScreen.setBusy(true);
     const socketClient = new SocketClient();
-    void socketClient
-      .joinRoom({ roomCode, name })
-      .then((ack) => {
+    // 畫面程式要先載好才加入：加入後的廣播在控制器建立前沒有人接，會漏掉。
+    void loadPlayerView(getViewMode())
+      .then(async (createView) => ({
+        createView,
+        ack: await socketClient.joinRoom({ roomCode, name }),
+      }))
+      .then(({ createView, ack }) => {
         if (!ack.ok) {
           joinScreen.setBusy(false);
           joinScreen.showError(joinErrorMessage(ack.error));
@@ -86,6 +92,7 @@ if (new URLSearchParams(location.search).has("offline")) {
           ack.playerId,
           name,
           ack.snapshot,
+          createView,
         );
       })
       .catch(() => {
@@ -95,14 +102,20 @@ if (new URLSearchParams(location.search).has("offline")) {
       });
   });
 
+  // 先在背景載入，按下加入時就不用等。失敗沒關係，加入時會再試一次並顯示錯誤。
+  void loadPlayerView(getViewMode()).catch(() => undefined);
+
   const storedSession = getStoredPlayerSession(initialRoomCode || undefined);
   if (storedSession && initialRoomCode) {
     const socketClient = new SocketClient();
     socketClient.setPlayerSession(storedSession);
     joinScreen.setBusy(true);
-    void socketClient
-      .resumePlayerRoom()
-      .then((ack) => {
+    void loadPlayerView(getViewMode())
+      .then(async (createView) => ({
+        createView,
+        ack: await socketClient.resumePlayerRoom(),
+      }))
+      .then(({ createView, ack }) => {
         if (!ack.ok) {
           clearPlayerSession();
           joinScreen.setBusy(false);
@@ -122,6 +135,7 @@ if (new URLSearchParams(location.search).has("offline")) {
           ack.playerId,
           storedSession.name,
           ack.snapshot,
+          createView,
         );
       })
       .catch(() => {

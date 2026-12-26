@@ -31,6 +31,13 @@ export default tseslint.config(
     },
   },
   {
+    // 注入瀏覽器頁面執行的算圖程式。
+    files: ["scripts/bake-flat-view/**"],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
+    },
+  },
+  {
     files: ["e2e/**/*.ts", "playwright.config.ts"],
     languageOptions: {
       globals: { ...globals.node, ...globals.browser },

@@ -7,7 +7,8 @@ import { replaceWithBlenderAsset } from "./blenderAssets";
 export const PATH_HALF_WIDTH_M = 12;
 export const FIELD_HALF_WIDTH_M = 18;
 /** 固定美術場景長度；遊戲公尺依房間設定換算，維持第一人稱構圖。 */
-export const FIELD_LENGTH = 30;
+import { FIELD_LENGTH } from "./trackLayout";
+export { FIELD_LENGTH };
 
 function random(seed: number): () => number {
   return () => {

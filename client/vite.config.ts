@@ -11,9 +11,11 @@ function devRoutingPlugin(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
         if (!req.url) return next();
-        if (req.url === "/" || req.url.startsWith("/join/")) {
+        // 網址可能帶 ?view=2d，只比對路徑部分。
+        const [pathname] = req.url.split("?");
+        if (pathname === "/" || pathname.startsWith("/join/")) {
           req.url = "/player.html";
-        } else if (req.url === "/host") {
+        } else if (pathname === "/host") {
           req.url = "/host.html";
         }
         next();

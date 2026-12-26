@@ -15,11 +15,7 @@ import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 const CAMERA_MODES = ["birdseye", "leader", "last", "free"] as const;
 
 async function readRoomCode(hostPage: Page): Promise<string> {
-  const text = await hostPage
-    .locator("div")
-    .filter({ hasText: /^[A-Z0-9]{4,6}$/ })
-    .first()
-    .textContent();
+  const text = await hostPage.locator(".room-code").textContent();
   const roomCode = text?.trim();
   if (!roomCode) throw new Error("讀不到房間代碼");
   return roomCode;
@@ -30,9 +26,8 @@ async function joinPlayer(context: BrowserContext, baseURL: string, roomCode: st
   await page.goto(`${baseURL}/join/${roomCode}`);
   await page.locator('input[placeholder="你的名字"]').fill(name);
   await page.locator("button", { hasText: "加入遊戲" }).click();
-  await page.waitForTimeout(500);
-  const teachingBtn = page.locator("button", { hasText: "我知道了" });
-  if (await teachingBtn.count()) await teachingBtn.click();
+  // 加入完成才會出現教學視窗，不用猜要等多久。
+  await page.locator("button", { hasText: "我知道了" }).click();
   return page;
 }
 

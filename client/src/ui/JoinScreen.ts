@@ -1,3 +1,5 @@
+import { getViewMode, setViewMode } from "../view/viewMode";
+
 /** 加入畫面（對應 PRD 5.2）：房號＋玩家名字輸入。若網址已帶房號則預先帶入。 */
 export class JoinScreen {
   private readonly root: HTMLDivElement;
@@ -22,6 +24,8 @@ export class JoinScreen {
     this.roomInput.style.textTransform = "uppercase";
     this.nameInput = this.buildInput(card, "你的名字", "");
     this.nameInput.maxLength = 10;
+
+    card.appendChild(this.buildViewToggle());
 
     this.errorEl = document.createElement("p");
     this.errorEl.style.cssText = "margin:4px 0 12px; font-size:14px; color:#f94144; min-height:1.2em;";
@@ -49,6 +53,19 @@ export class JoinScreen {
 
     this.root.appendChild(card);
     container.appendChild(this.root);
+  }
+
+  private buildViewToggle(): HTMLElement {
+    const label = document.createElement("label");
+    label.className = "view-toggle";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = getViewMode() === "2d";
+    input.addEventListener("change", () =>
+      setViewMode(input.checked ? "2d" : "3d"),
+    );
+    label.append(input, "使用 2D 畫面（較省電、適合舊手機）");
+    return label;
   }
 
   private buildInput(card: HTMLElement, placeholder: string, initialValue: string): HTMLInputElement {

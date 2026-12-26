@@ -1,0 +1,26 @@
+{
+  "host": {
+    "rect": {
+      "x": 1226,
+      "y": 250,
+      "width": 108,
+      "height": 204
+    },
+    "cell": {
+      "width": 162,
+      "height": 306
+    }
+  },
+  "player": {
+    "rect": {
+      "x": 1028,
+      "y": 118,
+      "width": 152,
+      "height": 265
+    },
+    "cell": {
+      "width": 228,
+      "height": 398
+    }
+  }
+}

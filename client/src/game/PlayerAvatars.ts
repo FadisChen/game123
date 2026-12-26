@@ -1,11 +1,10 @@
 import * as THREE from "three";
 import { FINISH_DISTANCE_M, MAX_PLAYERS_PER_ROOM, STEP_TWEEN_MS, type PlayerSummary } from "shared";
 import { createPlayerGeometry } from "./characterModels";
-import { FIELD_LENGTH } from "./fieldEnvironment";
+import { COLLAPSE_DURATION_MS, playerLaneX, playerWorldZ } from "./trackLayout";
 import { loadBlenderPlayerGeometry } from "./blenderAssets";
 
-/** 被抓到出局時倒地的動畫長度；夠慢到旁邊的玩家看得見發生了什麼，又不會拖到整局節奏。 */
-export const COLLAPSE_DURATION_MS = 600;
+export { COLLAPSE_DURATION_MS, playerLaneX, playerWorldZ };
 export const COLLAPSE_ROLL_RAD = Math.PI / 2;
 const NAME_HEIGHT_M = 1.78;
 /** 倒下後名牌跟著落到地面附近，才不會浮在半空跟躺著的身體對不起來。 */
@@ -36,16 +35,6 @@ interface AvatarState {
 
 function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
-}
-
-export function playerLaneX(index: number, total: number): number {
-  return total > 1 ? ((index % Math.min(total, 14)) / (Math.min(total, 14) - 1) - 0.5) * 19 : 0;
-}
-
-/** 每排 14 人從起點後方排隊；到終點時收斂到同一條線，判定距離仍由伺服器管理。 */
-export function playerWorldZ(index: number, distance: number, finishDistanceM = FINISH_DISTANCE_M): number {
-  const progress = Math.min(1, Math.max(0, distance / finishDistanceM));
-  return progress * FIELD_LENGTH - Math.floor(index / 14) * 1.1 * (1 - progress);
 }
 
 /**

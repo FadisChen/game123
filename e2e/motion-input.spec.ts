@@ -158,6 +158,10 @@ test("motion player vibrates instead of flashing red when a step is caught", asy
     await host.goto("/host.html");
     const roomCode = (await host.locator(".room-code").textContent())!.trim();
     await host.getByRole("button", { name: "感應式", exact: true }).click();
+    // 關掉判定寬容期，鬼一回頭踩腳就會扣分，不必猜測等待時間。
+    const graceOff = host.getByRole("button", { name: "關", exact: true });
+    await graceOff.click();
+    await expect(graceOff).toHaveAttribute("aria-pressed", "true");
     await player.addInitScript(() => {
       Object.defineProperty(window, "damageVibrations", { value: [] });
       Object.defineProperty(navigator, "vibrate", {

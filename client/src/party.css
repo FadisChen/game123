@@ -538,3 +538,18 @@
   font-size: 18px;
   color: #fff5de;
 }
+.view-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.screen-card .view-toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #a0edc3;
+}

@@ -13,6 +13,7 @@ import {
   playerLaneX,
   playerWorldZ,
 } from "../game/PlayerAvatars";
+import type { HostView } from "../view/types";
 
 const GHOST_OFFSET_BEYOND_FINISH_M = 1;
 
@@ -80,7 +81,8 @@ export interface HostAvatarInput {
  * 與鬼的視覺呈現（GhostVisual），因為兩邊看到的是同一份伺服器狀態。玩家頭像改用 InstancedMesh，
  * 因為同時可能有上百位玩家要逐幀更新位置，一個共用幾何體只需要一次 draw call。
  */
-export class HostScene {
+export class HostScene implements HostView {
+  readonly fixedCamera = false;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;
@@ -519,6 +521,10 @@ export class HostScene {
       this.setCameraMode("free");
       this.directions.add(direction);
     } else this.directions.delete(direction);
+  }
+
+  getCameraPosition(): THREE.Vector3 {
+    return this.camera.position;
   }
 
   getCameraTarget(): THREE.Vector3 {

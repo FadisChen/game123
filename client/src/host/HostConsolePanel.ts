@@ -16,10 +16,14 @@ import {
   type RhythmMode,
   type RoomSettings,
 } from "shared";
-import type { HostCameraMode } from "./HostScene";
-import { playerLaneX, playerWorldZ } from "../game/PlayerAvatars";
+import type { HostCameraMode } from "../view/types";
+import { VIEW_MODE_OPTIONS, type ViewMode } from "../view/viewMode";
+import {
+  FIELD_LENGTH,
+  playerLaneX,
+  playerWorldZ,
+} from "../game/trackLayout";
 import { GameStatus } from "../ui/SignalStatus";
-import { FIELD_LENGTH } from "../game/fieldEnvironment";
 
 export interface HostConsolePanelCallbacks {
   onStart: () => void;
@@ -32,6 +36,10 @@ export interface HostConsolePanelCallbacks {
   onCameraModeChange: (mode: HostCameraMode) => void;
   onCameraDirection: (direction: string, pressed: boolean) => void;
   onSettingsChange: (settings: RoomSettings) => void;
+  viewMode: ViewMode;
+  /** 鏡頭固定時不顯示模式與方向按鈕，只留小地圖。 */
+  fixedCamera: boolean;
+  onViewModeChange: (mode: ViewMode) => void;
 }
 
 const CAMERA_MODE_OPTIONS: { mode: HostCameraMode; label: string }[] = [
@@ -80,6 +88,7 @@ export class HostConsolePanel {
   private readonly playerModeButtons = new Map<PlayerMode, HTMLButtonElement>();
   private readonly graceButtons = new Map<number, HTMLButtonElement>();
   private readonly rhythmButtons = new Map<RhythmMode, HTMLButtonElement>();
+  private readonly viewModeButtons = new Map<ViewMode, HTMLButtonElement>();
   private readonly distanceInput = document.createElement("input");
   private readonly distanceEl = document.createElement("div");
   private settings: RoomSettings = { ...DEFAULT_ROOM_SETTINGS };
@@ -222,8 +231,23 @@ export class HostConsolePanel {
     });
     distanceLabel.appendChild(this.distanceInput);
     settings.appendChild(distanceLabel);
+    const viewRow = this.settingRow(
+      "畫面",
+      VIEW_MODE_OPTIONS,
+      this.viewModeButtons,
+      (mode) => mode.toUpperCase(),
+      (mode) => {
+        if (mode !== callbacks.viewMode) callbacks.onViewModeChange(mode);
+      },
+    );
+    viewRow.title = "切換後會重新載入主控台，並讓之後掃碼的玩家預設使用同一種畫面";
+    for (const [mode, button] of this.viewModeButtons)
+      button.setAttribute("aria-pressed", String(mode === callbacks.viewMode));
+    settings.appendChild(viewRow);
 
-    const camera = this.section("鏡頭控制");
+    const camera = this.section(
+      callbacks.fixedCamera ? "玩家位置" : "鏡頭控制",
+    );
     const modes = document.createElement("div");
     modes.className = "camera-modes";
     for (const { mode, label } of CAMERA_MODE_OPTIONS) {
@@ -233,7 +257,7 @@ export class HostConsolePanel {
       button.dataset.cameraMode = mode;
       this.cameraModeButtons.set(mode, button);
     }
-    camera.appendChild(modes);
+    if (!callbacks.fixedCamera) camera.appendChild(modes);
     const map = document.createElementNS(SVG_NS, "svg");
     map.classList.add("camera-map");
     map.setAttribute("viewBox", "0 0 240 144");
@@ -444,6 +468,13 @@ export class HostConsolePanel {
   setStarting(starting: boolean): void {
     this.starting = starting;
     this.updateActionButtons();
+    this.updateViewModeButtons();
+  }
+
+  /** 切換畫面會重新載入頁面，開場運鏡與倒數期間不能打斷。 */
+  private updateViewModeButtons(): void {
+    for (const button of this.viewModeButtons.values())
+      button.disabled = this.phase !== "WAITING" || this.starting;
   }
 
   private setPanelOpen(open: boolean): void {
@@ -525,6 +556,7 @@ export class HostConsolePanel {
     ]) {
       button.disabled = phase !== "WAITING";
     }
+    this.updateViewModeButtons();
     if (phase === "WAITING") this.rankingOverlay.hidden = true;
   }
 

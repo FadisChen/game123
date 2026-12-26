@@ -3,6 +3,7 @@ import { FINISH_DISTANCE_M, STEP_TWEEN_MS, type Foot, type PlayerSummary } from 
 import { buildFieldEnvironment, FIELD_LENGTH, lightScene } from "./fieldEnvironment";
 import { GhostVisual } from "./ghostVisual";
 import { COLLAPSE_DURATION_MS, COLLAPSE_ROLL_RAD, PlayerAvatars, playerLaneX, playerWorldZ } from "./PlayerAvatars";
+import type { PlayerView } from "../view/types";
 
 const CAMERA_HEIGHT_M = 1.3;
 const GHOST_OFFSET_BEYOND_FINISH_M = 1;
@@ -15,7 +16,7 @@ function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
 }
 
-export class GameScene {
+export class GameScene implements PlayerView {
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;
@@ -69,6 +70,10 @@ export class GameScene {
 
     this.avatars = new PlayerAvatars(this.scene, { showNames });
     new ResizeObserver(() => this.handleResize()).observe(container);
+  }
+
+  get canvas(): HTMLCanvasElement {
+    return this.renderer.domElement;
   }
 
   private aspect(): number {

@@ -14,7 +14,9 @@ import {
   SocketClient,
 } from "../net/SocketClient";
 import { ClockSync } from "../net/ClockSync";
-import { HostScene } from "./HostScene";
+import type { HostView } from "../view/types";
+import { loadHostView } from "../view/loadView";
+import { getViewMode, setViewMode } from "../view/viewMode";
 import { HostConsolePanel } from "./HostConsolePanel";
 import { HostStageOverlay, rankLive } from "./HostStageOverlay";
 import { MusicPlayer, sfx } from "../game/audio";
@@ -27,7 +29,7 @@ const LABEL_HIGHLIGHT_MS = 4000;
 
 const RETRY_DELAY_MS = 2000;
 
-/** 主辦方主控台的頂層控制器：建立房間、串接 HostScene（鳥瞰 3D）與 HostConsolePanel（側邊欄）。 */
+/** 主辦方主控台的頂層控制器：建立房間、串接 HostView（3D 鳥瞰或 2D 賽道）與 HostConsolePanel（側邊欄）。 */
 export class HostController {
   private readonly container: HTMLElement;
   private readonly socketClient = new SocketClient();
@@ -43,7 +45,9 @@ export class HostController {
     "active" | "eliminated" | "finished"
   >();
 
-  private scene: HostScene | null = null;
+  private scene: HostView | null = null;
+  private readonly viewMode = getViewMode();
+  private createView!: (container: HTMLElement) => HostView;
   private panel: HostConsolePanel | null = null;
   private overlay: HostStageOverlay | null = null;
   private pausedReason: PausedReason | undefined;
@@ -74,6 +78,14 @@ export class HostController {
   }
 
   private async createRoom(): Promise<void> {
+    this.showStatus("正在載入畫面…");
+    // 要在連上房間之前載好：之後的廣播需要場景已經存在。
+    try {
+      this.createView = await loadHostView(this.viewMode);
+    } catch {
+      this.showStatus("畫面載入失敗，請重新整理頁面再試一次。");
+      return;
+    }
     this.showStatus("正在連線伺服器…");
     const storedSession = getStoredHostSession();
     if (storedSession) {
@@ -146,8 +158,9 @@ export class HostController {
     viewport.className = "host-viewport";
     this.container.replaceChildren();
     this.container.appendChild(viewport);
-    this.scene = new HostScene(viewport);
-    const joinUrl = `${location.origin}/join/${this.roomCode}`;
+    this.scene = this.createView(viewport);
+    // 主控台用 2D 時，掃碼進來的玩家也預設 2D；玩家仍可在加入畫面自己改。
+    const joinUrl = `${location.origin}/join/${this.roomCode}${this.viewMode === "2d" ? "?view=2d" : ""}`;
     this.overlay = new HostStageOverlay(viewport, this.roomCode, joinUrl);
 
     this.panel = new HostConsolePanel(this.container, this.roomCode, joinUrl, {
@@ -196,6 +209,13 @@ export class HostController {
       onCameraDirection: (direction, pressed) =>
         this.scene?.setDirectionPressed(direction, pressed),
       onNewRoom: () => this.closeRoomAndReload(),
+      viewMode: this.viewMode,
+      fixedCamera: this.scene.fixedCamera,
+      onViewModeChange: (mode) => {
+        // 房間 session 已存在本機，重新整理後會接回同一間房。
+        setViewMode(mode);
+        location.reload();
+      },
       onSettingsChange: (settings) =>
         this.runAction(this.socketClient.updateSettings({ settings })),
     });
@@ -498,7 +518,7 @@ export class HostController {
       this.panel?.setGhostState(this.ghostReplica.getState());
       this.scene.render();
       this.panel?.setCameraView(
-        this.scene.camera.position,
+        this.scene.getCameraPosition(),
         this.scene.getCameraTarget(),
       );
     }

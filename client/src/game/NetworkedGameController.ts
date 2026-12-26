@@ -19,7 +19,7 @@ import { TeachingScreen } from "../ui/TeachingScreen";
 import { WaitingScreen } from "../ui/WaitingScreen";
 import { GameOverScreen, type GameOutcome } from "../ui/GameOverScreen";
 import { Controls } from "../ui/Controls";
-import { GameScene } from "./Scene";
+import type { PlayerView } from "../view/types";
 import { sfx } from "./audio";
 import { ClockSync } from "../net/ClockSync";
 import { clearPlayerSession, type SocketClient } from "../net/SocketClient";
@@ -34,8 +34,9 @@ import { burstConfetti } from "../ui/confetti";
  * 再依伺服器廣播的結果驅動跟 Phase 1 完全相同的 Scene/HUD/音效程式碼。
  */
 export class NetworkedGameController {
-  private scene: GameScene | null = null;
+  private scene: PlayerView | null = null;
   private readonly container: HTMLElement;
+  private readonly createView: (container: HTMLElement) => PlayerView;
   private readonly motionPrompt = document.createElement("p");
   private readonly hud: HUD;
   private readonly teaching: TeachingScreen;
@@ -78,7 +79,9 @@ export class NetworkedGameController {
     playerId: string,
     playerName: string,
     initialSnapshot: RoomStateSnapshot,
+    createView: (container: HTMLElement) => PlayerView,
   ) {
+    this.createView = createView;
     this.socketClient = socketClient;
     this.playerId = playerId;
 
@@ -274,11 +277,13 @@ export class NetworkedGameController {
     }
     this.playerMode = settings.playerMode;
     if (this.playerMode === "main") {
-      this.scene ??= new GameScene(this.container);
+      this.scene ??= this.createView(this.container);
       this.scene.setFinishDistance(settings.finishDistanceM);
     }
+    // 用 display 而不是 hidden：兩種畫面都在 canvas 上寫了 inline display，會蓋過 hidden。
     if (this.scene)
-      this.scene.renderer.domElement.hidden = this.playerMode === "motion";
+      this.scene.canvas.style.display =
+        this.playerMode === "motion" ? "none" : "block";
     this.controls.setMode(settings.playerMode);
     this.teaching.setPlayerMode(settings.playerMode);
     if (settings.playerMode === "main") {
