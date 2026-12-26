@@ -488,3 +488,53 @@
     font-size: 20px;
   }
 }
+
+/* 感應未啟用的提示：蓋在橫向引導遮罩之上，直向持機時也能重試。 */
+.motion-help {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: 50%;
+  z-index: 1001;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(94vw, 560px);
+  padding: 10px 14px;
+  transform: translateX(-50%);
+  border: 1px solid #fff5de40;
+  border-radius: 14px;
+  background: #182e36f5;
+  color: #fff5de;
+}
+.motion-help[hidden] {
+  display: none;
+}
+.motion-help p {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.motion-help button {
+  flex: none;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+}
+.motion-help button[hidden] {
+  display: none;
+}
+/* 退回按鈕操作時，現場提示放在畫面中央，避免被上方的感應提示蓋住。 */
+.player-game:not(.motion-mode) .motion-prompt {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  width: min(90%, 520px);
+  margin: 0;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  white-space: pre-line;
+  line-height: 1.8;
+  font-size: 18px;
+  color: #fff5de;
+}

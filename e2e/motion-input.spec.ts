@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { mockIosMotionPermission } from "./support/motionPermission";
 
 async function emitVerticalMotion(page: Page, y: number): Promise<void> {
   await page.evaluate((value) => {
@@ -20,16 +21,7 @@ test("switching an existing first-person player to motion hides the canvas and r
   const host = await hostContext.newPage();
   const player = await playerContext.newPage();
   try {
-    await player.addInitScript(() => {
-      class MockDeviceMotionEvent {}
-      Object.assign(MockDeviceMotionEvent, {
-        requestPermission: async () => "granted",
-      });
-      Object.defineProperty(window, "DeviceMotionEvent", {
-        configurable: true,
-        value: MockDeviceMotionEvent,
-      });
-    });
+    await mockIosMotionPermission(player);
     await host.goto("/host.html");
     const room = (await host.locator(".room-code").textContent())!.trim();
     await player.goto(`/join/${room}`);
@@ -90,16 +82,7 @@ test("motion mode turns one vertical shake into alternating steps", async ({
       host.getByRole("button", { name: "感應式", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
 
-    await player.addInitScript(() => {
-      class MockDeviceMotionEvent {}
-      Object.assign(MockDeviceMotionEvent, {
-        requestPermission: async () => "granted",
-      });
-      Object.defineProperty(window, "DeviceMotionEvent", {
-        configurable: true,
-        value: MockDeviceMotionEvent,
-      });
-    });
+    await mockIosMotionPermission(player);
     player.on("websocket", (socket) => {
       socket.on("framesent", ({ payload }) => {
         const text = String(payload);
@@ -185,16 +168,7 @@ test("motion player vibrates instead of flashing red when a step is caught", asy
         },
       });
     });
-    await player.addInitScript(() => {
-      class MockDeviceMotionEvent {}
-      Object.assign(MockDeviceMotionEvent, {
-        requestPermission: async () => "granted",
-      });
-      Object.defineProperty(window, "DeviceMotionEvent", {
-        configurable: true,
-        value: MockDeviceMotionEvent,
-      });
-    });
+    await mockIosMotionPermission(player);
     await player.goto(`/join/${roomCode}`);
     await player.getByPlaceholder("你的名字").fill("受傷感應玩家");
     await player.getByRole("button", { name: "加入遊戲" }).click();
@@ -235,16 +209,7 @@ test("motion mode falls back to foot buttons when the sensor never reports data"
     const roomCode = (await host.locator(".room-code").textContent())!.trim();
     await host.getByRole("button", { name: "感應式", exact: true }).click();
 
-    await player.addInitScript(() => {
-      class MockDeviceMotionEvent {}
-      Object.assign(MockDeviceMotionEvent, {
-        requestPermission: async () => "granted",
-      });
-      Object.defineProperty(window, "DeviceMotionEvent", {
-        configurable: true,
-        value: MockDeviceMotionEvent,
-      });
-    });
+    await mockIosMotionPermission(player);
     player.on("websocket", (socket) => {
       socket.on("framesent", ({ payload }) => {
         const text = String(payload);
@@ -263,6 +228,9 @@ test("motion mode falls back to foot buttons when the sensor never reports data"
     await expect(player.locator(".step-hint")).toHaveText(
       "感應器無法使用，請改用下方左右腳按鈕",
     );
+    await expect(player.locator(".motion-help")).toContainText(
+      "收不到感應器訊號",
+    );
     await expect(player.locator(".game-canvas")).toHaveCount(0);
     await expect(player.locator(".motion-prompt")).toBeVisible();
     await expect(player.locator(".landscape-guard")).toBeHidden();
@@ -272,6 +240,82 @@ test("motion mode falls back to foot buttons when the sensor never reports data"
     await expect(player.locator(".landscape-guard")).toBeHidden();
     await player.locator(".foot-button--left").click();
     await expect.poll(() => sent).toEqual(["left"]);
+  } finally {
+    await hostContext.close();
+    await playerContext.close();
+  }
+});
+
+test("a denied motion permission can be retried from the waiting screen, even in portrait", async ({
+  browser,
+}) => {
+  const hostContext = await browser.newContext();
+  const playerContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const host = await hostContext.newPage();
+  const player = await playerContext.newPage();
+  try {
+    await host.goto("/host.html");
+    const room = (await host.locator(".room-code").textContent())!.trim();
+    await host.getByRole("button", { name: "感應式", exact: true }).click();
+    await mockIosMotionPermission(player, ["denied", "granted"]);
+    await player.goto(`/join/${room}`);
+    await player.getByPlaceholder("你的名字").fill("重試授權");
+    await player.getByRole("button", { name: "加入遊戲" }).tap();
+    await player.getByRole("button", { name: "我知道了" }).tap();
+
+    const help = player.locator(".motion-help");
+    await expect(help).toContainText("權限未開啟");
+    await help.getByRole("button", { name: "啟用動作感應" }).tap();
+    await expect(help).toBeHidden();
+    await expect(player.locator("#app")).toHaveClass(/motion-mode/);
+    await expect(player.locator(".landscape-guard")).toBeHidden();
+  } finally {
+    await hostContext.close();
+    await playerContext.close();
+  }
+});
+
+test("a player who reloads mid-game can enable motion again and keep stepping", async ({
+  browser,
+}) => {
+  const hostContext = await browser.newContext();
+  const playerContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  const host = await hostContext.newPage();
+  const player = await playerContext.newPage();
+  const sent: string[] = [];
+  try {
+    await host.goto("/host.html");
+    const room = (await host.locator(".room-code").textContent())!.trim();
+    await host.getByRole("button", { name: "感應式", exact: true }).click();
+    await mockIosMotionPermission(player);
+    player.on("websocket", (socket) => {
+      socket.on("framesent", ({ payload }) => {
+        if (String(payload).includes('["player:step",'))
+          sent.push(String(payload));
+      });
+    });
+    await player.goto(`/join/${room}`);
+    await player.getByPlaceholder("你的名字").fill("重新整理");
+    await player.getByRole("button", { name: "加入遊戲" }).click();
+    await player.getByRole("button", { name: "我知道了" }).click();
+    await expect(player.locator("#app")).toHaveClass(/motion-mode/);
+    await host.getByRole("button", { name: "開始遊戲" }).click();
+    await expect(player.locator(".motion-prompt")).toBeVisible();
+
+    await player.reload();
+    const help = player.locator(".motion-help");
+    await expect(help).toContainText("尚未啟用");
+    await help.getByRole("button", { name: "啟用動作感應" }).click();
+    await expect(help).toBeHidden();
+    for (let i = 0; i < 7; i++) await emitVerticalMotion(player, 0);
+    await emitVerticalMotion(player, 4);
+    await expect.poll(() => sent.length).toBe(1);
   } finally {
     await hostContext.close();
     await playerContext.close();

@@ -11,6 +11,13 @@ type DeviceMotionEventWithPermission = typeof DeviceMotionEvent & {
   requestPermission?: () => Promise<PermissionState>;
 };
 
+/**
+ * insecure：非 HTTPS；unsupported：瀏覽器沒有感應 API；denied：玩家（或系統設定）拒絕；
+ * blocked：請求本身被瀏覽器擋下，例如不在使用者手勢內；no-signal：已啟用但收不到任何樣本。
+ */
+export type MotionFailure =
+  "insecure" | "unsupported" | "denied" | "blocked" | "no-signal";
+
 function oppositeFoot(foot: Foot): Foot {
   return foot === "left" ? "right" : "left";
 }
@@ -29,7 +36,7 @@ function isSecureMotionContext(): boolean {
  */
 export class MotionInput {
   private readonly onStep: (foot: Foot) => void;
-  private readonly onAvailabilityChange?: (available: boolean) => void;
+  private readonly onSignalLost?: () => void;
   private listening = false;
   private armed = true;
   private baseline: number | null = null;
@@ -41,33 +48,33 @@ export class MotionInput {
   private gameplayActive = false;
   private wakeLockSentinel: WakeLockSentinel | null = null;
 
-  constructor(
-    onStep: (foot: Foot) => void,
-    onAvailabilityChange?: (available: boolean) => void,
-  ) {
+  constructor(onStep: (foot: Foot) => void, onSignalLost?: () => void) {
     this.onStep = onStep;
-    this.onAvailabilityChange = onAvailabilityChange;
+    this.onSignalLost = onSignalLost;
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") this.syncWakeLock();
     });
   }
 
-  async requestPermission(): Promise<boolean> {
-    if (!isSecureMotionContext() || !("DeviceMotionEvent" in window))
-      return false;
+  /** iOS 要求在 click 之類的使用者手勢內同步呼叫，呼叫前不可以有其他 await。 */
+  async requestPermission(): Promise<"granted" | MotionFailure> {
+    if (!isSecureMotionContext()) return "insecure";
+    if (!("DeviceMotionEvent" in window)) return "unsupported";
 
     const motionEvent =
       window.DeviceMotionEvent as DeviceMotionEventWithPermission;
     if (typeof motionEvent.requestPermission === "function") {
       try {
-        if ((await motionEvent.requestPermission()) !== "granted") return false;
-      } catch {
-        return false;
+        if ((await motionEvent.requestPermission()) !== "granted")
+          return "denied";
+      } catch (error) {
+        console.warn("動作感應權限請求失敗", error);
+        return "blocked";
       }
     }
 
     this.start();
-    return true;
+    return "granted";
   }
 
   setGameplayActive(active: boolean): void {
@@ -87,7 +94,7 @@ export class MotionInput {
         )
           return;
         this.stop();
-        this.onAvailabilityChange?.(false);
+        this.onSignalLost?.();
       }, MOTION_SENSOR_TIMEOUT_MS);
     }
     this.syncWakeLock();

@@ -24,6 +24,7 @@ import { sfx } from "./audio";
 import { ClockSync } from "../net/ClockSync";
 import { clearPlayerSession, type SocketClient } from "../net/SocketClient";
 import { MotionInput } from "../input/MotionInput";
+import { MotionHelp, type MotionHelpReason } from "../ui/MotionHelp";
 import { StartCountdownScreen } from "../ui/StartCountdownScreen";
 import { ReactionBar } from "../ui/ReactionBar";
 import { burstConfetti } from "../ui/confetti";
@@ -44,6 +45,8 @@ export class NetworkedGameController {
   private readonly controls: Controls;
   private readonly reactionBar: ReactionBar;
   private readonly motionInput: MotionInput;
+  private readonly motionHelp: MotionHelp;
+  private motionStatus: MotionHelpReason | "requesting" | "granted" = "idle";
   private readonly socketClient: SocketClient;
   private readonly clock = new ClockSync();
   private readonly ghostReplica = new GhostReplicaAI(0);
@@ -91,8 +94,16 @@ export class NetworkedGameController {
     );
     this.motionInput = new MotionInput(
       (foot) => this.handleMotionStep(foot),
-      (available) => this.applyMotionAvailability(available),
+      () => {
+        this.motionStatus = "no-signal";
+        this.applyMotionAvailability(false);
+        this.updateMotionHelp();
+      },
     );
+    this.motionHelp = new MotionHelp(() => {
+      sfx.unlock();
+      void this.enableMotion();
+    });
     this.teaching = new TeachingScreen(
       container,
       () => void this.handleTeachingDismissed(),
@@ -208,6 +219,7 @@ export class NetworkedGameController {
     clearPlayerSession();
     this.socketClient.disconnect();
     this.startCountdown.hide();
+    this.updateMotionHelp();
     this.motionPrompt.hidden = true;
     this.motionInput.setGameplayActive(false);
     this.controls.setVisible(false);
@@ -273,6 +285,7 @@ export class NetworkedGameController {
       this.motionInput.stop();
     }
     if (modeChanged) {
+      this.motionStatus = "idle";
       this.applyMotionAvailability(false);
       // 先讓直向玩家按下教學確認，才能請求裝置感應權限。
       this.container.classList.toggle(
@@ -301,6 +314,7 @@ export class NetworkedGameController {
     if (this.sessionLost) return;
     this.updateReactionBar();
     this.updateLobbyInfo();
+    this.updateMotionHelp();
     if (this.connectionState !== "connected") {
       this.startCountdown.hide();
       this.motionPrompt.hidden = true;
@@ -394,6 +408,40 @@ export class NetworkedGameController {
     }
   }
 
+  /** 感應模式還能操作、但感應沒啟用時，提供說明與重試；教學畫面本身就會請求權限，不重複顯示。 */
+  private updateMotionHelp(): void {
+    const status = this.motionStatus;
+    const relevant =
+      !this.sessionLost &&
+      this.connectionState === "connected" &&
+      this.playerMode === "motion" &&
+      (this.serverPhase === "WAITING"
+        ? this.teachingDismissed
+        : this.serverPhase !== "GAME_OVER" && this.myOutcome === "active");
+    this.motionHelp.show(
+      relevant && status !== "requesting" && status !== "granted"
+        ? status
+        : null,
+    );
+  }
+
+  /** 必須在 click 手勢內同步呼叫（前面不可有 await），否則 iOS 會拒絕請求權限。 */
+  private async enableMotion(): Promise<void> {
+    if (this.motionStatus === "requesting" || this.motionStatus === "granted")
+      return;
+    this.motionStatus = "requesting";
+    this.updateMotionHelp();
+    const result = await this.motionInput.requestPermission();
+    // 等待玩家回應期間，主辦方可能已切回主視角。
+    if (this.playerMode !== "motion") {
+      this.motionInput.stop();
+      return;
+    }
+    this.motionStatus = result;
+    this.applyMotionAvailability(result === "granted");
+    this.syncScreensToPhase();
+  }
+
   /** 觀眾表情：等待開局（看完教學後）、遊戲結束，或自己已經出局/抵達時開放。伺服器會再檢查一次。 */
   private updateReactionBar(): void {
     this.reactionBar.setVisible(
@@ -421,9 +469,7 @@ export class NetworkedGameController {
     sfx.unlock();
     this.teachingDismissed = true;
     if (this.playerMode === "motion") {
-      const available = await this.motionInput.requestPermission();
-      this.applyMotionAvailability(available);
-      this.syncScreensToPhase();
+      await this.enableMotion();
     }
     if (this.serverPhase === "WAITING") {
       this.teaching.setVisible(false);
@@ -546,6 +592,7 @@ export class NetworkedGameController {
 
   private handleGameOver(payload: RoomGameOverPayload): void {
     this.serverPhase = "GAME_OVER";
+    this.updateMotionHelp();
     this.startCountdown.hide();
     this.motionPrompt.hidden = true;
     this.motionInput.setGameplayActive(false);

@@ -46,8 +46,8 @@ export class TeachingScreen {
     const button = document.createElement("button");
     button.textContent = "我知道了";
     button.className = "primary-button";
-    button.addEventListener("pointerdown", (event) => {
-      event.preventDefault();
+    // 必須用 click：iOS 不把觸控的 pointerdown 當成可以請求感應權限的使用者手勢。
+    button.addEventListener("click", () => {
       if (this.mode === "main") void requestLandscape();
       onConfirm();
     });
